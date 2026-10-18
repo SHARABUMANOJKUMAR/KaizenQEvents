@@ -1,5 +1,31 @@
 {
+  "redirects": [
+    {
+      "source": "/events/evt-001",
+      "destination": "/events/GITHUB",
+      "permanent": true
+    },
+    {
+      "source": "/events/evt-002",
+      "destination": "/events/PYTHON",
+      "permanent": true
+    },
+    {
+      "source": "/events/evt-003",
+      "destination": "/events/JAVA",
+      "permanent": true
+    },
+    {
+      "source": "/events/evt-004",
+      "destination": "/events/GENERATIVE%20AI",
+      "permanent": true
+    }
+  ],
   "rewrites": [
+    {
+      "source": "/__/:path*",
+      "destination": "https://shaivika-lms-ai.firebaseapp.com/__/:path*"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"
