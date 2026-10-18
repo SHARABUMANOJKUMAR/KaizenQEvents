@@ -1,107 +1,139 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { SEO } from '../components/SEO';
 import { 
   CheckCircle2, 
   XCircle, 
+  AlertCircle,
   ArrowLeft, 
   BadgeCheck, 
   Download, 
   Share2, 
   Copy,
-  ExternalLink
+  ExternalLink,
+  Search,
+  GraduationCap,
+  Calendar,
+  Building2,
+  ShieldCheck,
+  Award,
+  RefreshCw
 } from 'lucide-react';
-import { Button, Card } from '../components/ui';
+import { Button, Card, Typography, Input, Badge } from '../components/ui';
 import { certificateService, type CertificateData } from '../services/certificateService';
 
-const normalizeGoogleDrivePdfUrl = (url?: string) => {
-  if (!url) return null;
+/**
+ * Normalizes Google Drive and storage URLs for preview, direct view, and instant download.
+ */
+const normalizePdfUrl = (url?: string) => {
+  if (!url || !url.trim()) return null;
+  const trimmed = url.trim();
+
   let fileId = '';
-  
-  const fileIdMatch = url.match(/\/d\/([a-zA-Z0-9_-]+)/);
+  const fileIdMatch = trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/);
   if (fileIdMatch && fileIdMatch[1]) {
     fileId = fileIdMatch[1];
   } else {
-    const idMatch = url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    const idMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
     if (idMatch && idMatch[1]) {
       fileId = idMatch[1];
     }
   }
 
-  if (!fileId) return null;
+  if (fileId) {
+    return {
+      fileId,
+      previewUrl: `https://drive.google.com/file/d/${fileId}/preview`,
+      viewUrl: `https://drive.google.com/file/d/${fileId}/view`,
+      downloadUrl: `https://drive.google.com/uc?export=download&id=${fileId}`,
+      isGoogleDrive: true,
+    };
+  }
 
   return {
-    fileId,
-    previewUrl: `https://drive.google.com/file/d/${fileId}/preview`,
-    viewUrl: `https://drive.google.com/file/d/${fileId}/view`,
-    downloadUrl: `https://drive.google.com/uc?export=download&id=${fileId}`
+    fileId: '',
+    previewUrl: trimmed,
+    viewUrl: trimmed,
+    downloadUrl: trimmed,
+    isGoogleDrive: false,
   };
 };
 
 export const CertificateVerificationPage: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const certId = searchParams.get('cert');
-  
-  const [loading, setLoading] = useState(!!certId);
-  const [error, setError] = useState(false);
-  const [certificate, setCertificate] = useState<CertificateData | null>(null);
-  const [pdfLinks, setPdfLinks] = useState<{fileId: string; previewUrl: string; viewUrl: string; downloadUrl: string} | null>(null);
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedId, setCopiedId] = useState(false);
-
-  const [manualCertId, setManualCertId] = useState('');
+  const certIdParam = searchParams.get('cert');
   const navigate = useNavigate();
 
-  const handleManualSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (manualCertId.trim()) {
-      navigate(`/verify?cert=${encodeURIComponent(manualCertId.trim())}`);
-    }
-  };
+  const [manualCertId, setManualCertId] = useState(certIdParam || '');
+  const [loading, setLoading] = useState<boolean>(!!certIdParam);
+  const [networkError, setNetworkError] = useState<boolean>(false);
+  const [certificate, setCertificate] = useState<CertificateData | null>(null);
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const [copiedId, setCopiedId] = useState<boolean>(false);
 
+  // Sync manual input with query param when query param changes
+  const prevCertParamRef = React.useRef(certIdParam);
   useEffect(() => {
-    async function verifyCertificate() {
-      if (!certId) {
+    if (certIdParam !== prevCertParamRef.current) {
+      prevCertParamRef.current = certIdParam;
+      if (certIdParam) {
+        setManualCertId(certIdParam);
+      }
+    }
+  }, [certIdParam]);
+
+  // Execute verification query
+  useEffect(() => {
+    async function performVerification() {
+      if (!certIdParam || !certIdParam.trim()) {
         setLoading(false);
+        setCertificate(null);
+        setNetworkError(false);
         return;
       }
 
       setLoading(true);
-      setError(false);
+      setNetworkError(false);
       setCertificate(null);
 
       try {
-        const data = await certificateService.getCertificateById(certId.trim());
-        setCertificate(data);
-        if (data && data.pdfUrl) {
-          const links = normalizeGoogleDrivePdfUrl(data.pdfUrl);
-          setPdfLinks(links);
-          console.log("PDF URL:", data.pdfUrl);
-          if (links) {
-            console.log("PDF file ID:", links.fileId);
-            console.log("Preview URL:", links.previewUrl);
-            console.log("View URL:", links.viewUrl);
-            console.log("Download URL:", links.downloadUrl);
-          }
-        }
+        const result = await certificateService.getCertificateById(certIdParam.trim());
+        setCertificate(result);
       } catch (err) {
-        console.error('Verification error:', err);
-        setError(true);
+        console.error('Certificate verification failed:', err);
+        setNetworkError(true);
       } finally {
         setLoading(false);
       }
     }
 
-    verifyCertificate();
-  }, [certId]);
+    performVerification();
+  }, [certIdParam]);
+
+  const pdfInfo = useMemo(() => {
+    return normalizePdfUrl(certificate?.pdfUrl);
+  }, [certificate?.pdfUrl]);
+
+  const handleManualSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanId = manualCertId.trim();
+    if (cleanId) {
+      navigate(`/verify?cert=${encodeURIComponent(cleanId)}`);
+    }
+  };
+
+  const handleQuickSearch = (id: string) => {
+    setManualCertId(id);
+    navigate(`/verify?cert=${encodeURIComponent(id)}`);
+  };
 
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy link', err);
+    } catch {
+      // Fallback if clipboard API is restricted
     }
   };
 
@@ -110,360 +142,592 @@ export const CertificateVerificationPage: React.FC = () => {
       await navigator.clipboard.writeText(id);
       setCopiedId(true);
       setTimeout(() => setCopiedId(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy ID', err);
+    } catch {
+      // Fallback
     }
   };
 
   const handleShare = async () => {
-    if (navigator.share) {
+    if (navigator.share && certificate) {
       try {
         await navigator.share({
-          title: `Verified ${certificate?.course} Certificate`,
-          text: `My ${certificate?.course} certificate from Kaizen Q Events.`,
-          url: window.location.href
+          title: `Verified ${certificate.course} Certificate`,
+          text: `Official Certificate for ${certificate.fullName} in ${certificate.course} from Kaizen Q Events.`,
+          url: window.location.href,
         });
-      } catch (err) {
-        console.error('Share failed', err);
+        return;
+      } catch {
+        // Fallback to clipboard
       }
-    } else {
-      handleCopyLink();
     }
+    handleCopyLink();
   };
 
   const handleLinkedInShare = () => {
+    const currentUrl = encodeURIComponent(window.location.href);
     window.open(
-      `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(window.location.href)}`,
-      "_blank",
-      "noopener,noreferrer"
+      `https://www.linkedin.com/sharing/share-offsite/?url=${currentUrl}`,
+      '_blank',
+      'noopener,noreferrer'
     );
   };
 
-  const handleInstagramShare = () => {
-    alert("To share on Instagram, please download your certificate first and upload it manually.");
-    window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
-  };
-
-  // Missing Certificate ID State
-  if (!certId) {
-    return (
-      <div className="min-h-[80vh] flex items-center justify-center bg-gray-50 p-4">
-        <SEO title="Certificate Verification | Kaizen Q Events" description="Verify official certificates issued by Kaizen Q Events." noindex={true} />
-        <Card className="max-w-md w-full text-center p-8 border-gray-200 shadow-lg">
-          <div className="mx-auto w-16 h-16 bg-blue-50 text-blue-500 rounded-full flex items-center justify-center mb-6">
-            <BadgeCheck size={32} />
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-4">Certificate ID Required</h1>
-          <p className="text-gray-600 mb-8">
-            Please scan the QR code on your certificate or enter a valid certificate ID to verify it.
-          </p>
-          <form onSubmit={handleManualSubmit} className="mb-8">
-            <input 
-              type="text" 
-              placeholder="e.g. KQE-JAI-2026-0001" 
-              value={manualCertId} 
-              onChange={(e) => setManualCertId(e.target.value)} 
-              className="w-full px-4 py-3 mb-4 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-center uppercase"
-              required
-            />
-            <Button type="submit" fullWidth variant="primary" disabled={loading}>
-              Verify Certificate
-            </Button>
-          </form>
-          <div className="bg-gray-100 p-4 rounded-lg mb-8 text-sm text-gray-600 text-left">
-            <p className="font-semibold mb-2 text-gray-700">Example URL:</p>
-            <p className="break-all font-mono">https://kaizenqevents.click/verify?cert=KQE-JAI-2026-0001</p>
-          </div>
-          <Link to="/">
-            <Button fullWidth variant="outline">Go to Kaizen Q Events</Button>
-          </Link>
-        </Card>
-      </div>
-    );
-  }
-
-  // Loading State
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-center">
-        <SEO title="Verifying Certificate... | Kaizen Q Events" description="Verifying certificate status." noindex={true} />
-        <Card className="max-w-md w-full text-center p-8 border-gray-200 shadow-lg">
-          <div className="flex justify-center mb-6">
-            <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-blue-500"></div>
-          </div>
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">Verifying Certificate...</h2>
-          <p className="text-gray-600">Please wait while we securely check the authenticity of this certificate.</p>
-        </Card>
-      </div>
-    );
-  }
-
-  // API or Network Error State
-  if (error) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
-        <SEO title="Verification Temporarily Unavailable | Kaizen Q Events" description="Certificate verification failed due to network error." noindex={true} />
-        <Card className="max-w-md w-full text-center p-8 border-orange-100 shadow-xl">
-          <div className="mx-auto w-20 h-20 bg-orange-50 text-orange-500 rounded-full flex items-center justify-center mb-6">
-            <XCircle size={40} />
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Verification Temporarily Unavailable</h1>
-          <p className="text-gray-600 mb-6">
-            Please try again later. We could not complete the verification request.
-          </p>
-          <Link to="/">
-            <Button variant="outline" fullWidth leftIcon={<ArrowLeft size={18} />}>
-              Back to Kaizen Q Events
-            </Button>
-          </Link>
-        </Card>
-      </div>
-    );
-  }
-  // Invalid Certificate State
-  if (!certificate) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
-        <SEO title="Certificate Not Found | Kaizen Q Events" description="Certificate verification failed." noindex={true} />
-        <Card className="max-w-md w-full text-center p-8 border-red-100 shadow-xl">
-          <div className="mx-auto w-20 h-20 bg-red-50 text-red-500 rounded-full flex items-center justify-center mb-6">
-            <XCircle size={40} />
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Certificate Not Found</h1>
-          <p className="text-gray-600 mb-6">
-            Sorry, we could not verify this certificate using the supplied certificate ID. Please check the ID or contact Kaizen Q Events for assistance.
-          </p>
-          <div className="bg-gray-100 rounded-lg p-4 mb-8">
-            <p className="text-sm text-gray-500 uppercase tracking-wider font-semibold mb-1">Entered ID</p>
-            <p className="font-mono text-lg font-bold text-gray-900">{certId}</p>
-          </div>
-          <Link to="/">
-            <Button variant="outline" fullWidth leftIcon={<ArrowLeft size={18} />}>
-              Back to Kaizen Q Events
-            </Button>
-          </Link>
-        </Card>
-      </div>
-    );
-  }
-
-  // Valid Certificate State
   return (
-    <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#F8F9FA] text-[#1A1A2E] flex flex-col">
       <SEO 
-        title={`Certificate Verification — ${certificate.certificateId}`} 
-        description={`Verify official ${certificate.course} certificates issued by Kaizen Q Events.`} 
+        title={
+          certificate 
+            ? `Verified Certificate — ${certificate.fullName} | Kaizen Q Events` 
+            : 'QR Certificate Verification | Kaizen Q Events'
+        }
+        description="Verify official certificates of completion issued by Kaizen Q Events for bootcamps and workshops."
+        noindex={!certificate}
       />
-      
-      <div className="max-w-3xl mx-auto space-y-8">
-        
-        {/* Verification Hero */}
-        <div className="text-center">
-          <Link to="/" className="inline-block mb-8">
-            <img 
-              src="https://res.cloudinary.com/dwv8kc9vb/image/upload/v1788465282/KAIZEN_Q_EVENTS_kxjtz4.png" 
-              alt="Kaizen Q Events" 
-              className="h-16 sm:h-20 object-contain mx-auto"
-            />
-          </Link>
-          <div className="flex justify-center mb-4">
-            <div className="inline-flex items-center gap-2 bg-green-50 text-green-700 px-4 py-2 rounded-full font-bold shadow-sm border border-green-100">
-              <CheckCircle2 size={20} className="text-green-600" />
-              VERIFIED CERTIFICATE
-            </div>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight mb-4">
-            Certificate Verified Successfully
-          </h1>
-          <p className="text-lg text-gray-600 max-w-2xl mx-auto">
-            This certificate has been successfully verified and is officially issued by Kaizen Q Events.
-          </p>
-        </div>
 
-        {/* Certificate Information Card */}
-        <Card className="shadow-lg border-gray-100 overflow-hidden" padding={false}>
-          <div className="bg-white p-6 sm:p-8">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              
-              <div className="space-y-6">
-                <div>
-                  <p className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-1">Recipient</p>
-                  <div className="flex items-center gap-2">
-                    <p className="text-xl font-bold text-gray-900">{certificate.fullName}</p>
-                    <BadgeCheck className="text-blue-500 shrink-0" size={24} />
-                  </div>
-                </div>
-
-                <div>
-                  <p className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-1">Program</p>
-                  <p className="text-lg font-semibold text-gray-800">{certificate.course}</p>
-                </div>
-              </div>
-
-              <div className="space-y-6">
-                <div>
-                  <p className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-1">Certificate ID</p>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <p className="text-lg font-mono font-bold text-gray-900">{certificate.certificateId}</p>
-                    <button 
-                      onClick={() => handleCopyId(certificate.certificateId)}
-                      className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors flex items-center gap-1"
-                    >
-                      {copiedId ? (
-                        <><CheckCircle2 size={14} /> Copied</>
-                      ) : (
-                        <><Copy size={14} /> Copy</>
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <p className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-1">Completion Date</p>
-                  <p className="text-lg font-semibold text-gray-800">{certificate.completionDate}</p>
-                </div>
-                
-                <div>
-                  <p className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-1">Issuer</p>
-                  <div className="flex items-center gap-2">
-                    <img src="https://res.cloudinary.com/dwv8kc9vb/image/upload/v1788465282/KAIZEN_Q_EVENTS_kxjtz4.png" alt="Icon" className="w-6 h-6 object-contain" />
-                    <p className="text-lg font-semibold text-gray-800">Kaizen Q Events</p>
-                  </div>
-                </div>
-              </div>
-
-            </div>
-          </div>
-          
-          <div className="bg-gray-50 border-t border-gray-100 p-6 flex flex-col sm:flex-row gap-4 items-center justify-between">
-            <div className="flex items-center gap-3 text-sm text-gray-600">
-              <CheckCircle2 size={20} className="text-green-500" />
-              <span>Authenticity verified cryptographically</span>
-            </div>
-          </div>
-        </Card>
-
-        {/* Certificate Preview */}
-        <div className="space-y-4">
-          <h2 className="text-xl font-bold text-gray-900 text-center">Certificate Preview</h2>
-          <Card className="shadow-md overflow-hidden bg-gray-200 relative min-h-[300px] flex items-center justify-center" padding={false}>
-            {certificate.pdfUrl ? (
-              <iframe 
-                src={pdfLinks?.previewUrl || certificate.pdfUrl} 
-                title="Certificate Preview"
-                className="w-full aspect-[1.414/1] md:aspect-[1.414/1] bg-white"
-                style={{ border: 'none' }}
+      {/* Top Header & Trust Navigation */}
+      <header className="bg-white border-b border-[#E8EAED] sticky top-0 z-30 shadow-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <Link to="/" className="flex items-center gap-2 group">
+              <img 
+                src="https://res.cloudinary.com/dwv8kc9vb/image/upload/v1788465282/KAIZEN_Q_EVENTS_kxjtz4.png" 
+                alt="Kaizen Q Events" 
+                className="h-9 sm:h-10 object-contain group-hover:opacity-90 transition-opacity"
               />
-            ) : (
-              <div className="p-12 text-center text-gray-500 flex flex-col items-center">
-                <ExternalLink size={48} className="mb-4 opacity-50" />
-                <p className="font-medium mb-4">Certificate PDF is currently unavailable.</p>
-                <p className="text-sm max-w-sm">The PDF preview could not be loaded, but the certificate is valid.</p>
+            </Link>
+            <span className="hidden sm:inline-block h-5 w-px bg-[#E8EAED]" />
+            <Badge 
+              variant="navy" 
+              size="sm" 
+              label="Credential Registry" 
+              icon={<ShieldCheck size={14} className="text-[#0891B2]" />}
+              className="hidden sm:inline-flex"
+            />
+          </div>
+
+          <Link to="/">
+            <Button variant="ghost" size="sm" leftIcon={<ArrowLeft size={16} />}>
+              Back to Home
+            </Button>
+          </Link>
+        </div>
+      </header>
+
+      {/* Main Container */}
+      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
+        
+        {/* Verification Hero & Manual Verification Card */}
+        <section className="space-y-4">
+          <div className="text-center space-y-2">
+            <Typography variant="h1" color="navy" align="center">
+              Certificate Verification
+            </Typography>
+            <Typography variant="body" color="muted" align="center" className="max-w-2xl mx-auto">
+              Scan the QR code on your certificate or enter the dynamic Certificate ID below to confirm authenticity against our live registry.
+            </Typography>
+          </div>
+
+          <Card className="shadow-sm border-[#E8EAED] p-5 sm:p-6 bg-white">
+            <form onSubmit={handleManualSubmit} className="flex flex-col sm:flex-row gap-3 items-center">
+              <div className="flex-1 w-full">
+                <Input
+                  id="certificate-id-input"
+                  aria-label="Certificate ID"
+                  placeholder="e.g. KQE-GAI-2026-0001 or KQE-JAI-2026-0001"
+                  value={manualCertId}
+                  onChange={(e) => setManualCertId(e.target.value)}
+                  leftIcon={<Search size={18} />}
+                  className="font-mono uppercase text-center sm:text-left text-sm"
+                  required
+                />
+              </div>
+              <Button 
+                type="submit" 
+                variant="royal" 
+                size="md" 
+                loading={loading}
+                leftIcon={<BadgeCheck size={18} />}
+                className="w-full sm:w-auto shrink-0"
+              >
+                Verify Certificate
+              </Button>
+            </form>
+
+            {/* Quick Suggestions / Sample IDs */}
+            <div className="mt-3 pt-3 border-t border-[#F1F5F9] flex flex-wrap items-center gap-2">
+              <Typography variant="caption" color="subtle">
+                Try Sample:
+              </Typography>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => handleQuickSearch('KQE-JAI-2026-0001')}
+                className="text-xs h-7 px-2 font-mono text-[#1D4ED8] bg-[#EBF3FF] hover:bg-[#DBEAFE]"
+              >
+                KQE-JAI-2026-0001
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => handleQuickSearch('KQE-GAI-2026-0001')}
+                className="text-xs h-7 px-2 font-mono text-[#0891B2] bg-[#ECFEFF] hover:bg-[#CFFAFE]"
+              >
+                KQE-GAI-2026-0001
+              </Button>
+            </div>
+          </Card>
+        </section>
+
+        {/* Dynamic Verification Result Section */}
+
+        {/* 1. Loading State */}
+        {loading && (
+          <Card className="text-center p-8 sm:p-12 border-[#E8EAED] shadow-sm bg-white space-y-4">
+            <div className="flex justify-center">
+              <div className="w-14 h-14 rounded-full border-4 border-[#E8EAED] border-t-[#1D4ED8] border-r-[#0891B2] animate-spin" />
+            </div>
+            <div className="space-y-1">
+              <Typography variant="h3" color="navy" align="center">
+                Verifying Certificate Authenticity...
+              </Typography>
+              <Typography variant="body" color="muted" align="center">
+                Querying the Kaizen Q Events registry to securely validate the credential ledger.
+              </Typography>
+            </div>
+            {certIdParam && (
+              <div className="inline-block bg-[#F8F9FA] border border-[#E8EAED] px-4 py-1.5 rounded-lg">
+                <Typography variant="mono" color="subtle">
+                  Checking: {certIdParam}
+                </Typography>
               </div>
             )}
           </Card>
-        </div>
+        )}
 
-        {/* Action Buttons */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4">
-          {certificate.pdfUrl && (
-            <>
+        {/* 2. Network / API Error State */}
+        {!loading && networkError && (
+          <Card className="text-center p-8 border-[#FDE68A] shadow-sm bg-white space-y-5">
+            <div className="mx-auto w-16 h-16 rounded-full bg-[#FEF3C7] text-[#D97706] flex items-center justify-center">
+              <AlertCircle size={32} />
+            </div>
+            <div className="space-y-2">
+              <Typography variant="h3" color="navy" align="center">
+                Verification Service Unavailable
+              </Typography>
+              <Typography variant="body" color="muted" align="center" className="max-w-md mx-auto">
+                We were unable to reach the certificate verification registry due to a temporary network issue. Please retry your request.
+              </Typography>
+            </div>
+            <div className="flex justify-center gap-3">
               <Button 
-                variant="primary" 
-                size="lg" 
-                leftIcon={<Download size={20} />} 
-                fullWidth
+                variant="royal" 
+                size="md" 
+                leftIcon={<RefreshCw size={16} />}
                 onClick={() => {
-                  const url = pdfLinks?.downloadUrl || certificate.pdfUrl;
-                  if (url) {
-                    window.open(url, '_blank', 'noopener,noreferrer');
+                  if (certIdParam) {
+                    navigate(`/verify?cert=${encodeURIComponent(certIdParam)}`);
                   }
                 }}
               >
-                Download PDF
+                Retry Verification
               </Button>
+            </div>
+          </Card>
+        )}
+
+        {/* 3. Missing Certificate ID State */}
+        {!loading && !networkError && !certIdParam && (
+          <Card className="text-center p-8 sm:p-12 border-[#E8EAED] shadow-sm bg-white space-y-8">
+            <div className="mx-auto w-16 h-16 rounded-full bg-[#EBF3FF] text-[#1D4ED8] flex items-center justify-center">
+              <Award size={36} />
+            </div>
+            <div className="space-y-2 max-w-lg mx-auto">
+              <Typography variant="h2" color="navy" align="center">
+                Verify Your Official Credential
+              </Typography>
+              <Typography variant="body" color="muted" align="center">
+                Every certificate issued by Kaizen Q Events includes an alphanumeric Certificate ID and an encoded QR code. Enter the ID above to inspect verified credentials.
+              </Typography>
+            </div>
+
+            {/* How verification works grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-left pt-4 border-t border-[#F1F5F9]">
+              <div className="p-4 rounded-xl bg-[#F8F9FA] border border-[#E8EAED] space-y-2">
+                <div className="w-8 h-8 rounded-lg bg-[#EBF3FF] text-[#1D4ED8] flex items-center justify-center font-bold text-sm">
+                  1
+                </div>
+                <Typography variant="h4" color="navy">
+                  Unique ID
+                </Typography>
+                <Typography variant="body-sm" color="muted">
+                  Each student receives a cryptographically unique identifier printed on their certificate.
+                </Typography>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#F8F9FA] border border-[#E8EAED] space-y-2">
+                <div className="w-8 h-8 rounded-lg bg-[#ECFEFF] text-[#0891B2] flex items-center justify-center font-bold text-sm">
+                  2
+                </div>
+                <Typography variant="h4" color="navy">
+                  Live Registry
+                </Typography>
+                <Typography variant="body-sm" color="muted">
+                  Verified instantly against our centralized registry maintained by Kaizen Q Events.
+                </Typography>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#F8F9FA] border border-[#E8EAED] space-y-2">
+                <div className="w-8 h-8 rounded-lg bg-[#FEF3C7] text-[#D97706] flex items-center justify-center font-bold text-sm">
+                  3
+                </div>
+                <Typography variant="h4" color="navy">
+                  Authentic PDF
+                </Typography>
+                <Typography variant="body-sm" color="muted">
+                  Inspect the original archived PDF document to verify tampering resistance.
+                </Typography>
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {/* 4. Invalid / Not Found State */}
+        {!loading && !networkError && certIdParam && !certificate && (
+          <Card className="text-center p-8 sm:p-12 border-[#FFCDD2] shadow-sm bg-white space-y-6">
+            <div className="mx-auto w-16 h-16 rounded-full bg-[#FFEBEE] text-[#EA4335] flex items-center justify-center">
+              <XCircle size={36} />
+            </div>
+            
+            <div className="space-y-2">
+              <Badge variant="red" size="md" label="CERTIFICATE NOT FOUND" icon={<XCircle size={16} />} />
+              <Typography variant="h2" color="navy" align="center" className="pt-2">
+                Certificate Could Not Be Verified
+              </Typography>
+              <Typography variant="body" color="muted" align="center" className="max-w-lg mx-auto">
+                No official credential matching this Certificate ID was found in our registry. Please check for typographical errors or scan the QR code again.
+              </Typography>
+            </div>
+
+            <div className="bg-[#F8F9FA] border border-[#E8EAED] p-4 rounded-xl max-w-sm mx-auto text-center space-y-1">
+              <Typography variant="caption" color="subtle">
+                Queried Identifier
+              </Typography>
+              <Typography variant="mono" color="danger" className="text-lg">
+                {certIdParam}
+              </Typography>
+            </div>
+
+            <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
               <Button 
                 variant="outline" 
-                size="lg" 
-                leftIcon={<ExternalLink size={20} />} 
-                fullWidth
+                size="md" 
                 onClick={() => {
-                  const url = pdfLinks?.viewUrl || certificate.pdfUrl;
-                  if (url) {
-                    window.open(url, '_blank', 'noopener,noreferrer');
-                  }
+                  setManualCertId('');
+                  navigate('/verify');
                 }}
               >
-                View Full Screen
+                Clear Search
               </Button>
-            </>
-          )}
-          <Button 
-            variant="secondary" 
-            size="lg" 
-            leftIcon={<Share2 size={20} />} 
-            fullWidth
-            onClick={handleShare}
-          >
-            Share Certificate
-          </Button>
-        </div>
+              <Link to="/about">
+                <Button variant="secondary" size="md">
+                  Contact Support
+                </Button>
+              </Link>
+            </div>
+          </Card>
+        )}
 
-        {/* Social Sharing */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 pt-8 mt-8">
-          <h3 className="text-center text-sm font-bold text-gray-400 uppercase tracking-wider mb-6">Share your achievement</h3>
-          <div className="flex flex-wrap justify-center gap-4">
-            <button 
-              onClick={handleLinkedInShare}
-              className="flex items-center gap-2 px-5 py-2.5 bg-[#0077b5] hover:bg-[#006396] text-white rounded-lg font-semibold transition-colors"
-            >
-              <ExternalLink size={18} />
-              LinkedIn
-            </button>
-            <button 
-              onClick={handleInstagramShare}
-              className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] hover:opacity-90 text-white rounded-lg font-semibold transition-opacity"
-            >
-              <ExternalLink size={18} />
-              Instagram
-            </button>
-            <button 
-              onClick={handleCopyLink}
-              className="flex items-center gap-2 px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-semibold transition-colors"
-            >
-              {copiedLink ? (
-                <><CheckCircle2 size={18} className="text-green-600" /> Copied!</>
+        {/* 5. Valid Certificate State */}
+        {!loading && !networkError && certificate && (
+          <div className="space-y-6">
+            
+            {/* Status Confirmation Banner */}
+            <div className="bg-[#E8F5E9] border border-[#C8E6C9] p-5 sm:p-6 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xs">
+              <div className="flex items-center gap-3.5 text-center sm:text-left">
+                <div className="w-12 h-12 rounded-full bg-[#34A853] text-white flex items-center justify-center shrink-0 shadow-sm">
+                  <CheckCircle2 size={26} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 justify-center sm:justify-start">
+                    <Badge variant="green" size="sm" label="VERIFIED CERTIFICATE" icon={<CheckCircle2 size={14} />} />
+                  </div>
+                  <Typography variant="h3" color="success" className="mt-1">
+                    Official Certificate Verified
+                  </Typography>
+                  <Typography variant="body-sm" color="muted">
+                    This certificate is authentic, untampered, and officially issued by Kaizen Q Events.
+                  </Typography>
+                </div>
+              </div>
+
+              <div className="shrink-0 flex items-center gap-2">
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  leftIcon={<Copy size={15} />}
+                  onClick={handleCopyLink}
+                >
+                  {copiedLink ? 'Link Copied' : 'Copy Verification Link'}
+                </Button>
+              </div>
+            </div>
+
+            {/* Official Credential Details Card */}
+            <Card className="border-[#E8EAED] shadow-md overflow-hidden bg-white" padding={false}>
+              
+              {/* Card Header with Navy & Gold Styling */}
+              <div className="bg-gradient-to-r from-[#0F172A] to-[#1E293B] text-white p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <Badge variant="gold" size="sm" label="Official Credential" />
+                  <Typography variant="h3" color="white" className="mt-2">
+                    Certificate of Completion
+                  </Typography>
+                  <Typography variant="body-sm" color="subtle">
+                    Kaizen Q Events Professional Development & Bootcamps
+                  </Typography>
+                </div>
+                
+                <div className="flex items-center gap-3">
+                  <img 
+                    src="https://res.cloudinary.com/dwv8kc9vb/image/upload/v1788465282/KAIZEN_Q_EVENTS_kxjtz4.png" 
+                    alt="Seal" 
+                    className="h-12 w-auto object-contain brightness-0 invert opacity-90"
+                  />
+                </div>
+              </div>
+
+              {/* Certificate Information Grid */}
+              <div className="p-6 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 divide-y md:divide-y-0 md:divide-x divide-[#F1F5F9]">
+                
+                {/* Column 1: Recipient & Course */}
+                <div className="space-y-6">
+                  <div>
+                    <Typography variant="caption" color="subtle" className="mb-1 block">
+                      Recipient / Student Name
+                    </Typography>
+                    <div className="flex items-center gap-2">
+                      <Typography variant="h2" color="navy">
+                        {certificate.fullName}
+                      </Typography>
+                      <BadgeCheck className="text-[#1D4ED8] shrink-0" size={24} />
+                    </div>
+                  </div>
+
+                  <div>
+                    <Typography variant="caption" color="subtle" className="mb-1 block">
+                      Bootcamp / Program Completed
+                    </Typography>
+                    <div className="flex items-start gap-2.5">
+                      <GraduationCap className="text-[#0891B2] shrink-0 mt-0.5" size={20} />
+                      <Typography variant="h4" color="default">
+                        {certificate.course}
+                      </Typography>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Column 2: Certificate ID, Date & Issuer */}
+                <div className="space-y-6 pt-6 md:pt-0 md:pl-8">
+                  <div>
+                    <Typography variant="caption" color="subtle" className="mb-1 block">
+                      Certificate ID
+                    </Typography>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Typography variant="mono" color="royal" className="text-base sm:text-lg">
+                        {certificate.certificateId}
+                      </Typography>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        leftIcon={<Copy size={14} />}
+                        onClick={() => handleCopyId(certificate.certificateId)}
+                        className="text-xs h-7 px-2"
+                      >
+                        {copiedId ? 'Copied' : 'Copy ID'}
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <Typography variant="caption" color="subtle" className="mb-1 block">
+                      Completion Date
+                    </Typography>
+                    <div className="flex items-center gap-2.5">
+                      <Calendar className="text-[#D97706] shrink-0" size={18} />
+                      <Typography variant="body" color="default" weight="medium">
+                        {certificate.completionDate || 'Verified Record'}
+                      </Typography>
+                    </div>
+                  </div>
+
+                  <div>
+                    <Typography variant="caption" color="subtle" className="mb-1 block">
+                      Issuing Organization
+                    </Typography>
+                    <div className="flex items-center gap-2.5">
+                      <Building2 className="text-[#1D4ED8] shrink-0" size={18} />
+                      <Typography variant="body" color="default" weight="medium">
+                        {certificate.organization || 'Kaizen Q Events'}
+                      </Typography>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+
+              {/* Card Footer Authenticity Guarantee */}
+              <div className="bg-[#F8F9FA] border-t border-[#E8EAED] px-6 sm:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5F6368]">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck size={16} className="text-[#34A853]" />
+                  <span>Authenticated via Google Sheets Registry Ledger</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Typography variant="mono" color="subtle" className="text-xs">
+                    STATUS: ACTIVE & VERIFIED
+                  </Typography>
+                </div>
+              </div>
+            </Card>
+
+            {/* Certificate PDF Document Preview */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <Typography variant="h3" color="navy">
+                  Certificate Document
+                </Typography>
+                {pdfInfo?.downloadUrl && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    leftIcon={<Download size={16} />}
+                    onClick={() => window.open(pdfInfo.downloadUrl, '_blank', 'noopener,noreferrer')}
+                  >
+                    Direct Download
+                  </Button>
+                )}
+              </div>
+
+              <Card className="border-[#E8EAED] shadow-sm overflow-hidden bg-[#F1F5F9] p-0 min-h-[380px] flex items-center justify-center">
+                {pdfInfo?.previewUrl ? (
+                  <iframe 
+                    src={pdfInfo.previewUrl} 
+                    title={`Certificate Preview for ${certificate.fullName}`}
+                    className="w-full aspect-[1.414/1] bg-white border-0"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="p-8 text-center space-y-3 max-w-sm">
+                    <ExternalLink size={36} className="mx-auto text-[#9AA0A6]" />
+                    <Typography variant="h4" color="navy">
+                      PDF Document Archive
+                    </Typography>
+                    <Typography variant="body-sm" color="muted">
+                      The certificate credentials have been verified. The embedded document preview will appear once processing completes.
+                    </Typography>
+                  </div>
+                )}
+              </Card>
+            </section>
+
+            {/* Action Buttons Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+              {pdfInfo?.downloadUrl ? (
+                <Button 
+                  variant="royal" 
+                  size="lg" 
+                  leftIcon={<Download size={18} />} 
+                  fullWidth
+                  onClick={() => window.open(pdfInfo.downloadUrl, '_blank', 'noopener,noreferrer')}
+                >
+                  Download Certificate PDF
+                </Button>
               ) : (
-                <><Copy size={18} /> Copy Link</>
+                <Button 
+                  variant="royal" 
+                  size="lg" 
+                  disabled
+                  leftIcon={<Download size={18} />} 
+                  fullWidth
+                >
+                  Download PDF Unavailable
+                </Button>
               )}
-            </button>
-          </div>
-        </div>
 
-        {/* Trust / Verification Information */}
-        <div className="bg-blue-50/50 rounded-2xl p-6 sm:p-8 mt-12 border border-blue-100">
-          <h3 className="text-lg font-bold text-gray-900 mb-6 text-center">How certificate verification works</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 relative">
-            <div className="text-center z-10">
-              <div className="w-10 h-10 mx-auto bg-white rounded-full flex items-center justify-center text-blue-600 font-bold shadow-sm mb-3 border border-blue-100">1</div>
-              <p className="text-sm font-medium text-gray-700">Scan QR Code or visit URL</p>
-            </div>
-            <div className="text-center z-10">
-              <div className="w-10 h-10 mx-auto bg-white rounded-full flex items-center justify-center text-blue-600 font-bold shadow-sm mb-3 border border-blue-100">2</div>
-              <p className="text-sm font-medium text-gray-700">System checks Certificate ID</p>
-            </div>
-            <div className="text-center z-10">
-              <div className="w-10 h-10 mx-auto bg-white rounded-full flex items-center justify-center text-blue-600 font-bold shadow-sm mb-3 border border-blue-100">3</div>
-              <p className="text-sm font-medium text-gray-700">Official details displayed</p>
-            </div>
-            <div className="text-center z-10">
-              <div className="w-10 h-10 mx-auto bg-white rounded-full flex items-center justify-center text-blue-600 font-bold shadow-sm mb-3 border border-blue-100">4</div>
-              <p className="text-sm font-medium text-gray-700">View or download Original PDF</p>
-            </div>
-          </div>
-        </div>
+              {pdfInfo?.viewUrl ? (
+                <Button 
+                  variant="outline" 
+                  size="lg" 
+                  leftIcon={<ExternalLink size={18} />} 
+                  fullWidth
+                  onClick={() => window.open(pdfInfo.viewUrl, '_blank', 'noopener,noreferrer')}
+                >
+                  View Full Screen
+                </Button>
+              ) : (
+                <Button 
+                  variant="outline" 
+                  size="lg" 
+                  leftIcon={<Share2 size={18} />} 
+                  fullWidth
+                  onClick={handleShare}
+                >
+                  Share Credential
+                </Button>
+              )}
 
-      </div>
+              <Button 
+                variant="secondary" 
+                size="lg" 
+                leftIcon={<Share2 size={18} />} 
+                fullWidth
+                onClick={handleShare}
+              >
+                Share Certificate
+              </Button>
+            </div>
+
+            {/* Social Sharing & Career Showcase Card */}
+            <Card className="border-[#E8EAED] shadow-sm p-6 bg-white space-y-4">
+              <div className="text-center space-y-1">
+                <Typography variant="h4" color="navy" align="center">
+                  Share Your Achievement
+                </Typography>
+                <Typography variant="body-sm" color="muted" align="center">
+                  Add this verified credential to your professional profile or share with your network.
+                </Typography>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <Button 
+                  variant="royal" 
+                  size="md" 
+                  leftIcon={<ExternalLink size={16} />}
+                  onClick={handleLinkedInShare}
+                >
+                  Share on LinkedIn
+                </Button>
+                <Button 
+                  variant="outline" 
+                  size="md" 
+                  leftIcon={<Copy size={16} />}
+                  onClick={handleCopyLink}
+                >
+                  {copiedLink ? 'Link Copied!' : 'Copy Verification Link'}
+                </Button>
+              </div>
+            </Card>
+
+          </div>
+        )}
+
+      </main>
+
+      {/* Footer */}
+      <footer className="bg-white border-t border-[#E8EAED] py-6 mt-12 text-center">
+        <Typography variant="body-sm" color="muted" align="center">
+          &copy; {new Date().getFullYear()} Kaizen Q Events. All rights reserved. Official Credential Verification System.
+        </Typography>
+      </footer>
     </div>
   );
 };

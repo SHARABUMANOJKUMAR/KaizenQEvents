@@ -17,6 +17,17 @@
   --kqe-text: #1A1A2E;
   --kqe-text-muted: #5F6368;
   --kqe-text-subtle: #9AA0A6;
+
+  /* Brand Accents — Navy Blue, Royal Blue, Cyan & Gold */
+  --kqe-navy: #0F172A;
+  --kqe-navy-surface: #1E293B;
+  --kqe-royal: #1D4ED8;
+  --kqe-cyan: #0891B2;
+  --kqe-cyan-light: #ECFEFF;
+  --kqe-cyan-border: #A5F3FC;
+  --kqe-gold: #D97706;
+  --kqe-gold-light: #FEF3C7;
+  --kqe-gold-border: #FDE68A;
 }
 
 /* ============================================================

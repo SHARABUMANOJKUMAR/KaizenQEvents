@@ -4,7 +4,7 @@ import { cn } from '../../utils';
 // ============================================================
 // Button
 // ============================================================
-type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
+type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'royal' | 'cyan' | 'gold';
 type ButtonSize = 'sm' | 'md' | 'lg';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -37,6 +37,9 @@ export const Button: React.FC<ButtonProps> = ({
     outline: 'border-2 border-[#4285F4] text-[#4285F4] bg-transparent hover:bg-[#EBF3FF] active:bg-[#DBEAFE]',
     ghost: 'bg-transparent text-[#5F6368] hover:bg-[#F8F9FA] active:bg-[#E8EAED]',
     danger: 'bg-[#EA4335] text-white hover:bg-[#C62828] active:bg-[#B71C1C] shadow-sm',
+    royal: 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF] active:bg-[#1E3A8A] shadow-sm',
+    cyan: 'bg-[#0891B2] text-white hover:bg-[#0E7490] active:bg-[#155E75] shadow-sm',
+    gold: 'bg-[#F59E0B] text-white hover:bg-[#D97706] active:bg-[#B45309] shadow-sm',
   };
 
   const sizes: Record<ButtonSize, string> = {
@@ -67,9 +70,10 @@ export const Button: React.FC<ButtonProps> = ({
 // ============================================================
 interface BadgeProps {
   label: string;
-  variant?: 'blue' | 'red' | 'yellow' | 'green' | 'gray';
+  variant?: 'blue' | 'red' | 'yellow' | 'green' | 'gray' | 'gold' | 'cyan' | 'navy';
   size?: 'sm' | 'md';
   className?: string;
+  icon?: React.ReactNode;
 }
 
 export const Badge: React.FC<BadgeProps> = ({
@@ -77,6 +81,7 @@ export const Badge: React.FC<BadgeProps> = ({
   variant = 'blue',
   size = 'sm',
   className,
+  icon,
 }) => {
   const variants: Record<string, string> = {
     blue: 'bg-[#EBF3FF] text-[#4285F4]',
@@ -84,11 +89,14 @@ export const Badge: React.FC<BadgeProps> = ({
     yellow: 'bg-[#FFF8E1] text-[#F57F17]',
     green: 'bg-[#E8F5E9] text-[#34A853]',
     gray: 'bg-[#F8F9FA] text-[#5F6368]',
+    gold: 'bg-[#FEF3C7] text-[#D97706] border border-[#FDE68A]',
+    cyan: 'bg-[#ECFEFF] text-[#0891B2] border border-[#A5F3FC]',
+    navy: 'bg-[#F1F5F9] text-[#0F172A] border border-[#CBD5E1]',
   };
 
   const sizes = {
-    sm: 'text-xs px-2.5 py-1',
-    md: 'text-sm px-3 py-1.5',
+    sm: 'text-xs px-2.5 py-1 gap-1',
+    md: 'text-sm px-3 py-1.5 gap-1.5',
   };
 
   return (
@@ -100,6 +108,7 @@ export const Badge: React.FC<BadgeProps> = ({
         className
       )}
     >
+      {icon}
       {label}
     </span>
   );
@@ -358,3 +367,123 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
     {action && <div className="mt-5">{action}</div>}
   </div>
 );
+
+// ============================================================
+// Typography
+// ============================================================
+export type TypographyVariant =
+  | 'h1'
+  | 'h2'
+  | 'h3'
+  | 'h4'
+  | 'body'
+  | 'body-sm'
+  | 'lead'
+  | 'caption'
+  | 'mono'
+  | 'label';
+
+export type TypographyColor =
+  | 'default'
+  | 'muted'
+  | 'subtle'
+  | 'primary'
+  | 'royal'
+  | 'navy'
+  | 'cyan'
+  | 'gold'
+  | 'success'
+  | 'danger'
+  | 'white';
+
+export interface TypographyProps extends React.HTMLAttributes<HTMLElement> {
+  as?: React.ElementType;
+  variant?: TypographyVariant;
+  color?: TypographyColor;
+  weight?: 'normal' | 'medium' | 'semibold' | 'bold';
+  align?: 'left' | 'center' | 'right';
+  children: React.ReactNode;
+  className?: string;
+}
+
+export const Typography: React.FC<TypographyProps> = ({
+  as,
+  variant = 'body',
+  color = 'default',
+  weight,
+  align,
+  children,
+  className,
+  ...props
+}) => {
+  const defaultTags: Record<TypographyVariant, React.ElementType> = {
+    h1: 'h1',
+    h2: 'h2',
+    h3: 'h3',
+    h4: 'h4',
+    body: 'p',
+    'body-sm': 'p',
+    lead: 'p',
+    caption: 'span',
+    mono: 'code',
+    label: 'span',
+  };
+
+  const Component = as || defaultTags[variant] || 'div';
+
+  const variants: Record<TypographyVariant, string> = {
+    h1: 'text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight',
+    h2: 'text-2xl sm:text-3xl font-bold tracking-tight',
+    h3: 'text-xl sm:text-2xl font-bold',
+    h4: 'text-lg sm:text-xl font-semibold',
+    body: 'text-base leading-relaxed',
+    'body-sm': 'text-sm leading-normal',
+    lead: 'text-lg sm:text-xl leading-relaxed',
+    caption: 'text-xs uppercase tracking-wider font-semibold',
+    mono: 'font-mono text-sm sm:text-base font-semibold tracking-wide',
+    label: 'text-sm font-medium',
+  };
+
+  const colors: Record<TypographyColor, string> = {
+    default: 'text-[#1A1A2E]',
+    muted: 'text-[#5F6368]',
+    subtle: 'text-[#9AA0A6]',
+    primary: 'text-[#4285F4]',
+    royal: 'text-[#1D4ED8]',
+    navy: 'text-[#0F172A]',
+    cyan: 'text-[#0891B2]',
+    gold: 'text-[#D97706]',
+    success: 'text-[#2E7D32]',
+    danger: 'text-[#EA4335]',
+    white: 'text-white',
+  };
+
+  const weights: Record<string, string> = {
+    normal: 'font-normal',
+    medium: 'font-medium',
+    semibold: 'font-semibold',
+    bold: 'font-bold',
+  };
+
+  const aligns: Record<string, string> = {
+    left: 'text-left',
+    center: 'text-center',
+    right: 'text-right',
+  };
+
+  return (
+    <Component
+      className={cn(
+        variants[variant],
+        colors[color],
+        weight && weights[weight],
+        align && aligns[align],
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </Component>
+  );
+};
+
