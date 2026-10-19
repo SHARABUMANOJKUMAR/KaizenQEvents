@@ -1,6 +1,7 @@
 {
-  "last_updated": "2026-10-18T19:53:00+05:30",
+  "last_updated": "2026-10-19T22:10:00+05:30",
   "completed": [
+    "Removed Try Sample suggestion section and handleQuickSearch helper from CertificateVerificationPage.tsx",
     "Removed .github/workflows/ci.yml to eliminate failing GitHub Actions runs and billing alert emails completely free of cost",
     "Configured direct fallback for GAI_CERT_API in certificateService.ts to guarantee production resolution even without build environment variables",
     "Verified build and type safety locally with 0 errors"
@@ -8,7 +9,7 @@
   "in_progress": [],
   "pending": [],
   "decisions": [
-    "Disabled GitHub Actions CI to prevent account billing blocks and allow Netlify deployments to proceed smoothly without blocked checks"
+    "Removed sample certificate buttons to provide a clean manual Certificate ID verification UI as requested"
   ],
   "blockers": []
 }

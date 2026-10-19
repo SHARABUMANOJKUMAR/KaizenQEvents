@@ -122,11 +122,6 @@ export const CertificateVerificationPage: React.FC = () => {
     }
   };
 
-  const handleQuickSearch = (id: string) => {
-    setManualCertId(id);
-    navigate(`/verify?cert=${encodeURIComponent(id)}`);
-  };
-
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -253,28 +248,6 @@ export const CertificateVerificationPage: React.FC = () => {
               </Button>
             </form>
 
-            {/* Quick Suggestions / Sample IDs */}
-            <div className="mt-3 pt-3 border-t border-[#F1F5F9] flex flex-wrap items-center gap-2">
-              <Typography variant="caption" color="subtle">
-                Try Sample:
-              </Typography>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => handleQuickSearch('KQE-JAI-2026-0001')}
-                className="text-xs h-7 px-2 font-mono text-[#1D4ED8] bg-[#EBF3FF] hover:bg-[#DBEAFE]"
-              >
-                KQE-JAI-2026-0001
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => handleQuickSearch('KQE-GAI-2026-0001')}
-                className="text-xs h-7 px-2 font-mono text-[#0891B2] bg-[#ECFEFF] hover:bg-[#CFFAFE]"
-              >
-                KQE-GAI-2026-0001
-              </Button>
-            </div>
           </Card>
         </section>
 
