@@ -1,15 +1,24 @@
 {
-  "last_updated": "2026-10-19T22:10:00+05:30",
+  "last_updated": "2026-12-09T10:53:00+05:30",
   "completed": [
     "Removed Try Sample suggestion section and handleQuickSearch helper from CertificateVerificationPage.tsx",
     "Removed .github/workflows/ci.yml to eliminate failing GitHub Actions runs and billing alert emails completely free of cost",
     "Configured direct fallback for GAI_CERT_API in certificateService.ts to guarantee production resolution even without build environment variables",
-    "Verified build and type safety locally with 0 errors"
+    "Verified build and type safety locally with 0 errors",
+    "Updated Firebase configuration in src/services/firebase.ts and test-fb.js to the kaizen-q-events web app with authDomain auth.kaizenqevents.click and safe Firebase Analytics initialization",
+    "Wrapped AuthContext auth actions in try/finally blocks so loading state resets cleanly on Google Auth errors or cancellations",
+    "Moved Generative AI Masterclass to Past technology events on HomePage, marked its status as Closed, and configured its Attendee Registration Form to display Registrations Closed",
+    "Updated Generative AI + Agentic AI Engineering dates to 2027-01-04 through 2027-01-09 (and schedule labels) and price from 149 to 299",
+    "Removed Reddy Prasanna Maddipatla (organizers[3]) from AGENTIC_AI organizers in src/data/events.ts (updates both Organizers section and Hosted by sidebar)",
+    "Migrated payments from Razorpay to Cashfree PG v3 across google_apps_script.js, index.html, src/services/paymentService.ts, and src/pages/EventRegisterPage.tsx",
+    "Temporarily set AGENTIC_AI price to 1 INR in src/data/events.ts and google_apps_script.js for testing",
+    "Enforced HTTPS order_meta.return_url fallback in EventRegisterPage.tsx and google_apps_script.js so Cashfree production orders succeed from http://localhost"
   ],
   "in_progress": [],
   "pending": [],
   "decisions": [
-    "Removed sample certificate buttons to provide a clean manual Certificate ID verification UI as requested"
+    "Removed sample certificate buttons to provide a clean manual Certificate ID verification UI as requested",
+    "Aligned Firebase Web App config with .firebaserc project kaizen-q-events and guarded getAnalytics with isSupported()"
   ],
   "blockers": []
 }

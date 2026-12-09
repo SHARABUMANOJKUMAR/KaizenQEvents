@@ -11,6 +11,8 @@ import { Button, Badge, Skeleton, EmptyState } from '../components/ui';
 import { formatDateRange } from '../utils';
 import { useAuth } from '../context/AuthContext';
 
+const CLOSED_REGISTRATION_FORM_EVENT_IDS = ['GITHUB', 'JAVA', 'PYTHON', 'GENERATIVE AI'];
+
 const YEAR_OPTIONS = [
   '1st Year',
   '2nd Year',
@@ -82,7 +84,7 @@ const EventRegisterPage: React.FC = () => {
     if (!event) return;
 
     setAuthError('');
-    
+
     if (!user) {
       if (!password || !confirmPassword) {
         setAuthError('Password is required for registration.');
@@ -105,7 +107,7 @@ const EventRegisterPage: React.FC = () => {
         const emailToCheck = email.trim().toLowerCase();
         const existingRegs = await registrationService.getUserRegistrations(emailToCheck);
         const duplicate = existingRegs.find(reg => reg.eventId === event.id);
-        
+
         if (duplicate) {
           setExistingRegistration(duplicate);
           setSubmitting(false);
@@ -159,71 +161,69 @@ const EventRegisterPage: React.FC = () => {
           return;
         }
 
-        // Handle Payment Flow
-        const orderInfo = await paymentService.createOrder(payload);
-        
-        const options = {
-          key: 'rzp_live_TeebVffQrS2gfO', // Public API Key
-          amount: orderInfo.amount * 100,
-          currency: 'INR',
-          name: 'Kaizen Q Events',
-          description: `Registration for ${event.title}`,
-          order_id: orderInfo.orderId,
-          handler: async function (response: any) {
-            try {
-              setSubmitting(true);
-              const verifyPayload = {
-                ...payload,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_signature: response.razorpay_signature,
-                amount: orderInfo.amount
-              };
-              
-              await paymentService.verifyPayment(verifyPayload);
-              
-              // Save to Firebase and Local Storage so it appears in the Dashboard immediately
-              try {
-                await registrationService.saveLocalRegistration(payload);
-              } catch (e) {
-                // Ignore errors since payment verified
-              }
-              
-              const randomTicket = 'KQE-' + Math.floor(100000 + Math.random() * 900000);
-              setTicketId(randomTicket);
-              setSubmitting(false);
-              setSubmitted(true);
-            } catch (err: any) {
-              setAuthError(err.message || 'Payment verification failed. Please contact support.');
-              setSubmitting(false);
-            }
-          },
-          prefill: {
-            name: fullName,
-            email: email,
-            contact: phone,
-          },
-          theme: {
-            color: '#4285F4',
-          },
-          modal: {
-            ondismiss: function() {
-              setSubmitting(false);
-            }
-          }
+        const returnUrl = window.location.protocol === 'https:'
+          ? window.location.href
+          : `https://kaizenqevents.click/events/${event.id}/register`;
+
+        // Handle Cashfree Payment Flow
+        const orderInfo = await paymentService.createOrder({
+          ...payload,
+          returnUrl,
+        });
+
+        const cashfreeFactory = (window as unknown as {
+          Cashfree?: (config: { mode: 'production' | 'sandbox' }) => {
+            checkout: (options: {
+              paymentSessionId: string;
+              redirectTarget?: string;
+            }) => Promise<{
+              error?: { message?: string };
+              redirect?: boolean;
+              paymentDetails?: { paymentMessage?: string };
+            }>;
+          };
+        }).Cashfree;
+
+        if (!cashfreeFactory) {
+          throw new Error('Cashfree payment SDK failed to load. Please refresh and try again.');
+        }
+
+        const cashfree = cashfreeFactory({ mode: 'production' });
+        const checkoutResult = await cashfree.checkout({
+          paymentSessionId: orderInfo.paymentSessionId,
+          redirectTarget: '_modal',
+        });
+
+        if (checkoutResult.error) {
+          setAuthError(checkoutResult.error.message || 'Payment failed or was cancelled. Please try again.');
+          setSubmitting(false);
+          return;
+        }
+
+        const verifyPayload = {
+          ...payload,
+          orderId: orderInfo.orderId,
+          amount: orderInfo.amount,
         };
 
-        const rzp = new (window as any).Razorpay(options);
-        rzp.on('payment.failed', function (response: any) {
-          setSubmitting(false);
-          setAuthError(response.error.description || 'Payment failed. Please try again.');
-        });
-        rzp.open();
+        await paymentService.verifyPayment(verifyPayload);
+
+        // Save to Firebase and Local Storage so it appears in the Dashboard immediately
+        try {
+          await registrationService.saveLocalRegistration(payload);
+        } catch {
+          // Ignore errors since payment verified
+        }
+
+        const randomTicket = 'KQE-' + Math.floor(100000 + Math.random() * 900000);
+        setTicketId(randomTicket);
+        setSubmitting(false);
+        setSubmitted(true);
 
       } else {
         // Free Registration Flow
         await registrationService.submitRegistration(payload);
-        
+
         const randomTicket = 'KQE-' + Math.floor(100000 + Math.random() * 900000);
         setTicketId(randomTicket);
         setSubmitting(false);
@@ -425,7 +425,7 @@ const EventRegisterPage: React.FC = () => {
               </Button>
             </div>
           </div>
-        ) : event.status === 'Closed' && !['GITHUB', 'JAVA', 'PYTHON'].includes(event.id) ? (
+        ) : event.status === 'Closed' && !CLOSED_REGISTRATION_FORM_EVENT_IDS.includes(event.id) ? (
           <div className="bg-white rounded-2xl border border-[#E8EAED] shadow-sm p-6 sm:p-8 space-y-6 text-center">
             <h2 className="text-2xl font-bold text-red-600 mb-4">Bootcamp Closed</h2>
             <p className="text-[#5F6368] mb-6">Registrations for <span className="font-semibold">{event.title}</span> are currently closed. Thank you for your interest!</p>
@@ -469,249 +469,249 @@ const EventRegisterPage: React.FC = () => {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-5">
-                <fieldset disabled={['GITHUB', 'JAVA', 'PYTHON'].includes(event.id)} className="space-y-5">
-                {authError && (
-                <div className="p-3.5 rounded-xl text-xs flex items-start gap-2.5 bg-[#FFEBEE] text-[#C62828] border border-[#FFCDD2] transition-all">
-                  <AlertCircle size={16} className="shrink-0 mt-0.5" />
-                  <span className="font-medium leading-relaxed">{authError}</span>
-                </div>
-              )}
-              {/* Full Name */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
-                  Full Name <span className="text-[#EA4335]">*</span>
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
-                    <User size={16} />
-                  </div>
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Enter your full name"
-                    className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
-                  />
-                </div>
-              </div>
-
-              {/* Grid: Email & Phone */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Email Address */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
-                    Email Address <span className="text-[#EA4335]">*</span>
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
-                      <Mail size={16} />
+                <fieldset disabled={CLOSED_REGISTRATION_FORM_EVENT_IDS.includes(event.id)} className="space-y-5">
+                  {authError && (
+                    <div className="p-3.5 rounded-xl text-xs flex items-start gap-2.5 bg-[#FFEBEE] text-[#C62828] border border-[#FFCDD2] transition-all">
+                      <AlertCircle size={16} className="shrink-0 mt-0.5" />
+                      <span className="font-medium leading-relaxed">{authError}</span>
                     </div>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="your.email@example.com"
-                      className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
-                    />
-                  </div>
-                </div>
-
-                {/* Phone Number */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
-                    WhatsApp Number <span className="text-[#EA4335]">*</span>
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
-                      <Phone size={16} />
-                    </div>
-                    <input
-                      type="tel"
-                      required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+91 98765 43210"
-                      className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Grid: Year of Study & Branch */}
-              
-              {!user && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Password */}
+                  )}
+                  {/* Full Name */}
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
-                      Password <span className="text-[#EA4335]">*</span>
+                      Full Name <span className="text-[#EA4335]">*</span>
                     </label>
                     <div className="relative">
                       <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
-                        <KeyRound size={16} />
-                      </div>
-                      <input
-                        type="password"
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Confirm Password */}
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
-                      Confirm Password <span className="text-[#EA4335]">*</span>
-                    </label>
-                    <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
-                        <KeyRound size={16} />
-                      </div>
-                      <input
-                        type="password"
-                        required
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Year of Study */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
-                    Year of Study / Status <span className="text-[#EA4335]">*</span>
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
-                      <GraduationCap size={16} />
-                    </div>
-                    <select
-                      required
-                      value={year}
-                      onChange={(e) => setYear(e.target.value)}
-                      className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
-                    >
-                      {YEAR_OPTIONS.map((y) => (
-                        <option key={y} value={y}>
-                          {y}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Branch / Department */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
-                    Department / Branch <span className="text-[#EA4335]">*</span>
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
-                      <BookOpen size={16} />
-                    </div>
-                    <input
-                      type="text"
-                      required
-                      value={branch}
-                      onChange={(e) => setBranch(e.target.value)}
-                      placeholder="e.g. CSE / ECE / AI & DS"
-                      className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* College / Organization */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
-                  College / University / Organization <span className="text-[#EA4335]">*</span>
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
-                    <Building size={16} />
-                  </div>
-                  <input
-                    type="text"
-                    required
-                    value={college}
-                    onChange={(e) => setCollege(e.target.value)}
-                    placeholder="Enter your college or company name"
-                    className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
-                  />
-                </div>
-              </div>
-
-              {/* Coupon Code (Only for Paid Events) */}
-              {event.isPaid && (
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
-                    Coupon Code (Optional)
-                  </label>
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
-                        <span className="font-bold text-lg leading-none mt-1">🏷️</span>
+                        <User size={16} />
                       </div>
                       <input
                         type="text"
-                        value={couponCode}
-                        onChange={(e) => {
-                          setCouponCode(e.target.value.toUpperCase());
-                          setCouponVerified(false);
-                          setCouponError('');
-                        }}
-                        placeholder="Enter coupon code if you have one"
-                        className="w-full pl-10 pr-4 py-2.5 bg-[#F8F9FA] border border-[#E8EAED] rounded-xl text-sm font-bold text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#34A853] focus:ring-2 focus:ring-[#34A853]/15 transition-all uppercase"
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Enter your full name"
+                        className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
                       />
                     </div>
-                    <Button type="button" variant="secondary" onClick={handleVerifyCoupon}>
-                      Verify
-                    </Button>
                   </div>
-                  {couponError && (
-                    <p className="text-xs text-[#EA4335] font-bold mt-1.5 flex items-center gap-1">
-                      <AlertCircle size={14} /> {couponError}
-                    </p>
-                  )}
-                  {couponVerified && (
-                    <p className="text-xs text-[#34A853] font-bold mt-1.5 flex items-center gap-1">
-                      <CheckCircle2 size={14} /> Verified Successfully! Registration is free. Click "Submit Registration" to join.
-                    </p>
-                  )}
-                </div>
-              )}
 
-              {/* Submit Button */}
-              <div className="pt-4">
-                <Button
-                  type={['GITHUB', 'JAVA', 'PYTHON'].includes(event.id) ? "button" : "submit"}
-                  variant={['GITHUB', 'JAVA', 'PYTHON'].includes(event.id) ? "secondary" : "primary"}
-                  size="lg"
-                  fullWidth
-                  loading={submitting}
-                  disabled={['GITHUB', 'JAVA', 'PYTHON'].includes(event.id) || submitting}
-                  id="submit-registration-btn"
-                >
-                  {['GITHUB', 'JAVA', 'PYTHON'].includes(event.id) ? 'Registrations Closed' : 'Submit Registration'}
-                </Button>
-                <p className="text-center text-xs text-[#9AA0A6] mt-3">
-                  {['GITHUB', 'JAVA', 'PYTHON'].includes(event.id) 
-                    ? 'Registration for this bootcamp is now closed.' 
-                    : 'By registering, you agree to receive event updates & confirmation details.'}
-                </p>
-              </div>
-              </fieldset>
-            </form>
+                  {/* Grid: Email & Phone */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Email Address */}
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
+                        Email Address <span className="text-[#EA4335]">*</span>
+                      </label>
+                      <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
+                          <Mail size={16} />
+                        </div>
+                        <input
+                          type="email"
+                          required
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="your.email@example.com"
+                          className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Phone Number */}
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
+                        WhatsApp Number <span className="text-[#EA4335]">*</span>
+                      </label>
+                      <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
+                          <Phone size={16} />
+                        </div>
+                        <input
+                          type="tel"
+                          required
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="+91 98765 43210"
+                          className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Grid: Year of Study & Branch */}
+
+                  {!user && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {/* Password */}
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
+                          Password <span className="text-[#EA4335]">*</span>
+                        </label>
+                        <div className="relative">
+                          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
+                            <KeyRound size={16} />
+                          </div>
+                          <input
+                            type="password"
+                            required
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="••••••••"
+                            className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Confirm Password */}
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
+                          Confirm Password <span className="text-[#EA4335]">*</span>
+                        </label>
+                        <div className="relative">
+                          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
+                            <KeyRound size={16} />
+                          </div>
+                          <input
+                            type="password"
+                            required
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            placeholder="••••••••"
+                            className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Year of Study */}
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
+                        Year of Study / Status <span className="text-[#EA4335]">*</span>
+                      </label>
+                      <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
+                          <GraduationCap size={16} />
+                        </div>
+                        <select
+                          required
+                          value={year}
+                          onChange={(e) => setYear(e.target.value)}
+                          className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
+                        >
+                          {YEAR_OPTIONS.map((y) => (
+                            <option key={y} value={y}>
+                              {y}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Branch / Department */}
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
+                        Department / Branch <span className="text-[#EA4335]">*</span>
+                      </label>
+                      <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
+                          <BookOpen size={16} />
+                        </div>
+                        <input
+                          type="text"
+                          required
+                          value={branch}
+                          onChange={(e) => setBranch(e.target.value)}
+                          placeholder="e.g. CSE / ECE / AI & DS"
+                          className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* College / Organization */}
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
+                      College / University / Organization <span className="text-[#EA4335]">*</span>
+                    </label>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
+                        <Building size={16} />
+                      </div>
+                      <input
+                        type="text"
+                        required
+                        value={college}
+                        onChange={(e) => setCollege(e.target.value)}
+                        placeholder="Enter your college or company name"
+                        className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#E8EAED] rounded-xl text-sm font-medium text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#4285F4] focus:ring-2 focus:ring-[#4285F4]/15 transition-all"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Coupon Code (Only for Paid Events) */}
+                  {event.isPaid && (
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#5F6368] mb-1.5">
+                        Coupon Code (Optional)
+                      </label>
+                      <div className="flex gap-2">
+                        <div className="relative flex-1">
+                          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9AA0A6]">
+                            <span className="font-bold text-lg leading-none mt-1">🏷️</span>
+                          </div>
+                          <input
+                            type="text"
+                            value={couponCode}
+                            onChange={(e) => {
+                              setCouponCode(e.target.value.toUpperCase());
+                              setCouponVerified(false);
+                              setCouponError('');
+                            }}
+                            placeholder="Enter coupon code if you have one"
+                            className="w-full pl-10 pr-4 py-2.5 bg-[#F8F9FA] border border-[#E8EAED] rounded-xl text-sm font-bold text-[#1A1A2E] placeholder-[#9AA0A6] focus:outline-none focus:border-[#34A853] focus:ring-2 focus:ring-[#34A853]/15 transition-all uppercase"
+                          />
+                        </div>
+                        <Button type="button" variant="secondary" onClick={handleVerifyCoupon}>
+                          Verify
+                        </Button>
+                      </div>
+                      {couponError && (
+                        <p className="text-xs text-[#EA4335] font-bold mt-1.5 flex items-center gap-1">
+                          <AlertCircle size={14} /> {couponError}
+                        </p>
+                      )}
+                      {couponVerified && (
+                        <p className="text-xs text-[#34A853] font-bold mt-1.5 flex items-center gap-1">
+                          <CheckCircle2 size={14} /> Verified Successfully! Registration is free. Click "Submit Registration" to join.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Submit Button */}
+                  <div className="pt-4">
+                    <Button
+                      type={CLOSED_REGISTRATION_FORM_EVENT_IDS.includes(event.id) ? "button" : "submit"}
+                      variant={CLOSED_REGISTRATION_FORM_EVENT_IDS.includes(event.id) ? "secondary" : "primary"}
+                      size="lg"
+                      fullWidth
+                      loading={submitting}
+                      disabled={CLOSED_REGISTRATION_FORM_EVENT_IDS.includes(event.id) || submitting}
+                      id="submit-registration-btn"
+                    >
+                      {CLOSED_REGISTRATION_FORM_EVENT_IDS.includes(event.id) ? 'Registrations Closed' : 'Submit Registration'}
+                    </Button>
+                    <p className="text-center text-xs text-[#9AA0A6] mt-3">
+                      {CLOSED_REGISTRATION_FORM_EVENT_IDS.includes(event.id)
+                        ? 'Registration for this bootcamp is now closed.'
+                        : 'By registering, you agree to receive event updates & confirmation details.'}
+                    </p>
+                  </div>
+                </fieldset>
+              </form>
             )}
 
           </div>

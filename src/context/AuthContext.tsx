@@ -45,33 +45,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithGoogle = async () => {
     setLoading(true);
-    const loggedInUser = await authService.loginWithGoogle();
-    setUser(loggedInUser);
-    setLoading(false);
-    return loggedInUser;
+    try {
+      const loggedInUser = await authService.loginWithGoogle();
+      setUser(loggedInUser);
+      return loggedInUser;
+    } finally {
+      setLoading(false);
+    }
   };
 
   const loginWithEmail = async (params: LoginWithEmailParams) => {
     setLoading(true);
-    const loggedInUser = await authService.loginWithEmail(params);
-    setUser(loggedInUser);
-    setLoading(false);
-    return loggedInUser;
+    try {
+      const loggedInUser = await authService.loginWithEmail(params);
+      setUser(loggedInUser);
+      return loggedInUser;
+    } finally {
+      setLoading(false);
+    }
   };
 
   const registerWithEmail = async (params: RegisterWithEmailParams) => {
     setLoading(true);
-    const registeredUser = await authService.registerWithEmail(params);
-    setUser(registeredUser);
-    setLoading(false);
-    return registeredUser;
+    try {
+      const registeredUser = await authService.registerWithEmail(params);
+      setUser(registeredUser);
+      return registeredUser;
+    } finally {
+      setLoading(false);
+    }
   };
 
   const logout = async () => {
     setLoading(true);
-    await authService.logout();
-    setUser(null);
-    setLoading(false);
+    try {
+      await authService.logout();
+      setUser(null);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

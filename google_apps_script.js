@@ -1,5 +1,5 @@
 /**
- * KQE Events — Google Apps Script for Automated Google Sheet Registration & Razorpay
+ * KQE Events — Google Apps Script for Automated Google Sheet Registration & Cashfree Payments
  * 
  * INSTRUCTIONS TO SET UP:
  * 1. Open Google Sheets (https://sheets.new).
@@ -7,14 +7,38 @@
  * 3. In Google Sheets menu, click: Extensions -> Apps Script.
  * 4. Replace all code in the editor with this script.
  * 5. Go to Project Settings (Gear icon) -> Script Properties:
- *    Add RAZORPAY_KEY_ID = rzp_live_TeebVffQrS2gfO (or test key)
- *    Add RAZORPAY_KEY_SECRET = QI5fkpqv95GcC6w6ikLWIJ5Z (or test secret)
- * 6. Click "Deploy" -> "New deployment".
+ *    Add AppID = <Your Cashfree App ID>
+ *    Add Secret Key = <Your Cashfree Secret Key>
+ * 6. Click "Deploy" -> "New deployment" (or "Manage deployments" -> Edit -> "New version").
  * 7. Select type: "Web app".
  * 8. Set "Execute as": "Me".
  * 9. Set "Who has access": "Anyone" (Crucial so website can submit data).
  * 10. Click "Deploy", authorize permissions, and copy the Web App URL!
  */
+
+var CASHFREE_API_VERSION = "2023-08-01";
+
+function getCashfreeConfig() {
+  var props = PropertiesService.getScriptProperties();
+  var appId = props.getProperty('AppID') || props.getProperty('CASHFREE_APP_ID');
+  var secretKey = props.getProperty('Secret Key') || props.getProperty('CASHFREE_SECRET_KEY');
+
+  if (!appId || !secretKey) {
+    throw new Error("Cashfree credentials (AppID / Secret Key) missing from Script Properties");
+  }
+
+  appId = appId.trim();
+  secretKey = secretKey.trim();
+  var baseUrl = secretKey.indexOf('_test_') !== -1
+    ? "https://sandbox.cashfree.com/pg/orders"
+    : "https://api.cashfree.com/pg/orders";
+
+  return {
+    appId: appId,
+    secretKey: secretKey,
+    baseUrl: baseUrl
+  };
+}
 
 function doPost(e) {
   try {
@@ -39,65 +63,112 @@ function doPost(e) {
 
 function handleCreateOrder(data) {
   var courseId = data.eventId;
-  
-  // Hardcoded price based on course, can be updated later
-  var amount = 149;
-  if (courseId !== 'AGENTIC_AI') {
-    amount = 149; 
+
+  // Authoritative server-side price based on course
+  var amount = courseId === 'AGENTIC_AI' ? 1 : 149;
+  var cf = getCashfreeConfig();
+
+  var cleanPhone = (data.phone || "").toString().replace(/\D/g, "").slice(-10);
+  if (cleanPhone.length < 10) {
+    cleanPhone = "9999999999";
   }
 
-  var keyId = PropertiesService.getScriptProperties().getProperty('RAZORPAY_KEY_ID');
-  var keySecret = PropertiesService.getScriptProperties().getProperty('RAZORPAY_KEY_SECRET');
+  var rawCustomerId = (data.email || cleanPhone || ("cust_" + new Date().getTime())).toString();
+  var customerId = rawCustomerId.replace(/[^a-zA-Z0-9_-]/g, "_").substring(0, 50);
+  var orderId = "order_" + new Date().getTime() + "_" + Math.floor(100 + Math.random() * 900);
 
-  if (!keyId || !keySecret) {
-    throw new Error("Razorpay credentials missing from Script Properties");
-  }
+  var returnUrl = (data.returnUrl && data.returnUrl.toString().indexOf("https://") === 0)
+    ? data.returnUrl.toString()
+    : "https://kaizenqevents.click";
 
-  // Create Razorpay Order
+  // Create Cashfree Order
   var payload = {
-    "amount": amount * 100, // in paise
-    "currency": "INR",
-    "receipt": "receipt_" + new Date().getTime(),
-    "payment_capture": 1
+    "order_id": orderId,
+    "order_amount": amount,
+    "order_currency": "INR",
+    "customer_details": {
+      "customer_id": customerId,
+      "customer_name": (data.fullName || "Participant").toString().substring(0, 100),
+      "customer_email": (data.email || "participant@kaizenqevents.click").toString(),
+      "customer_phone": cleanPhone
+    },
+    "order_meta": {
+      "return_url": returnUrl
+    },
+    "order_note": "Registration for " + (data.eventTitle || courseId || "KQE Event")
   };
 
   var options = {
     "method": "post",
     "headers": {
-      "Authorization": "Basic " + Utilities.base64Encode(keyId + ":" + keySecret)
+      "x-client-id": cf.appId,
+      "x-client-secret": cf.secretKey,
+      "x-api-version": CASHFREE_API_VERSION
     },
     "contentType": "application/json",
     "payload": JSON.stringify(payload),
     "muteHttpExceptions": true
   };
 
-  var response = UrlFetchApp.fetch("https://api.razorpay.com/v1/orders", options);
+  var response = UrlFetchApp.fetch(cf.baseUrl, options);
+  var statusCode = response.getResponseCode();
   var orderResult = JSON.parse(response.getContentText());
 
-  if (orderResult.error) {
-    throw new Error(orderResult.error.description);
+  if (statusCode < 200 || statusCode >= 300 || !orderResult.payment_session_id) {
+    throw new Error(orderResult.message || "Failed to create Cashfree order");
   }
 
   return ContentService
-    .createTextOutput(JSON.stringify({ "result": "success", "orderId": orderResult.id, "amount": amount }))
+    .createTextOutput(JSON.stringify({
+      "result": "success",
+      "orderId": orderResult.order_id,
+      "paymentSessionId": orderResult.payment_session_id,
+      "amount": amount
+    }))
     .setMimeType(ContentService.MimeType.JSON);
 }
 
 function handleVerifyPayment(data) {
-  var keySecret = PropertiesService.getScriptProperties().getProperty('RAZORPAY_KEY_SECRET');
-  
-  var orderId = data.razorpay_order_id;
-  var paymentId = data.razorpay_payment_id;
-  var signature = data.razorpay_signature;
+  var cf = getCashfreeConfig();
+  var orderId = data.orderId || data.cashfree_order_id;
 
-  var generatedSignature = Utilities.computeHmacSha256Signature(orderId + "|" + paymentId, keySecret);
-  var generatedSignatureHex = generatedSignature.map(function(byte) {
-    return ('0' + (byte & 0xFF).toString(16)).slice(-2);
-  }).join('');
-
-  if (generatedSignatureHex !== signature) {
-    throw new Error("Invalid Payment Signature");
+  if (!orderId) {
+    throw new Error("Order ID is required for payment verification");
   }
+
+  var fetchOptions = {
+    "method": "get",
+    "headers": {
+      "x-client-id": cf.appId,
+      "x-client-secret": cf.secretKey,
+      "x-api-version": CASHFREE_API_VERSION
+    },
+    "muteHttpExceptions": true
+  };
+
+  var orderResponse = UrlFetchApp.fetch(cf.baseUrl + "/" + encodeURIComponent(orderId), fetchOptions);
+  var orderResult = JSON.parse(orderResponse.getContentText());
+
+  if (orderResult.order_status !== "PAID") {
+    throw new Error("Payment not completed. Order status: " + (orderResult.order_status || "UNKNOWN"));
+  }
+
+  // Fetch Cashfree payment details to record cf_payment_id
+  var paymentId = orderId;
+  try {
+    var paymentsResponse = UrlFetchApp.fetch(cf.baseUrl + "/" + encodeURIComponent(orderId) + "/payments", fetchOptions);
+    var paymentsList = JSON.parse(paymentsResponse.getContentText());
+    if (Array.isArray(paymentsList) && paymentsList.length > 0) {
+      var paidTxn = paymentsList.filter(function(p) { return p.payment_status === "SUCCESS"; })[0] || paymentsList[0];
+      if (paidTxn && paidTxn.cf_payment_id) {
+        paymentId = String(paidTxn.cf_payment_id);
+      }
+    }
+  } catch (e) {
+    // Fallback to orderId if payments endpoint lookup fails
+  }
+
+  var paidAmount = orderResult.order_amount || data.amount || (data.eventId === 'AGENTIC_AI' ? 1 : 149);
 
   // Payment is verified, save to single "Registrations" sheet
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -105,11 +176,11 @@ function handleVerifyPayment(data) {
   if (!regSheet) {
     regSheet = ss.insertSheet("Registrations");
   }
-  
+
   // Auto-create headers if sheet is empty
   if (regSheet.getLastRow() === 0) {
     regSheet.appendRow([
-      "Timestamp", "Event Title", "Event ID", "Full Name", "Email", "Phone", 
+      "Timestamp", "Event Title", "Event ID", "Full Name", "Email", "Phone",
       "Year", "College", "Department", "Status", "Payment ID", "Order ID", "Amount", "Signature", "Coupon Code"
     ]);
   }
@@ -127,16 +198,16 @@ function handleVerifyPayment(data) {
     "PAID",
     paymentId,
     orderId,
-    data.amount || 149,
-    signature,
+    paidAmount,
+    "CASHFREE_VERIFIED",
     data.couponCode || ""
   ]);
 
   // Send the confirmation email
-  sendRegistrationEmail(data, paymentId, orderId, data.amount || 149);
+  sendRegistrationEmail(data, paymentId, orderId, paidAmount);
 
   return ContentService
-    .createTextOutput(JSON.stringify({ "result": "success", "message": "Payment verified and registration saved." }))
+    .createTextOutput(JSON.stringify({ "result": "success", "message": "Payment verified and registration saved.", "paymentId": paymentId }))
     .setMimeType(ContentService.MimeType.JSON);
 }
 

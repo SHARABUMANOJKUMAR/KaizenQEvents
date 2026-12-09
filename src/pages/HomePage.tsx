@@ -435,13 +435,15 @@ const HomePage: React.FC = () => {
   const [upcomingEvents, setUpcomingEvents] = useState<Event[]>([]);
   const [pastEvents, setPastEvents] = useState<Event[]>([]);
 
+  const PAST_EVENT_IDS = ['GITHUB', 'PYTHON', 'JAVA', 'GENERATIVE AI'];
+
   useEffect(() => {
     Promise.all([
       eventService.getAll(),
       communityService.getAll(),
     ]).then(([evts, coms]) => {
-      setUpcomingEvents(evts.filter(e => !['GITHUB', 'PYTHON', 'JAVA'].includes(e.id)));
-      setPastEvents(evts.filter(e => ['GITHUB', 'PYTHON', 'JAVA'].includes(e.id)));
+      setUpcomingEvents(evts.filter(e => !PAST_EVENT_IDS.includes(e.id)));
+      setPastEvents(evts.filter(e => PAST_EVENT_IDS.includes(e.id)));
       setCommunities(coms.slice(0, 4));
       setLoading(false);
     });
@@ -449,8 +451,8 @@ const HomePage: React.FC = () => {
 
   useEffect(() => {
     eventService.search({ query, category }).then((evts) => {
-      setUpcomingEvents(evts.filter(e => !['GITHUB', 'PYTHON', 'JAVA'].includes(e.id)));
-      setPastEvents(evts.filter(e => ['GITHUB', 'PYTHON', 'JAVA'].includes(e.id)));
+      setUpcomingEvents(evts.filter(e => !PAST_EVENT_IDS.includes(e.id)));
+      setPastEvents(evts.filter(e => PAST_EVENT_IDS.includes(e.id)));
     });
   }, [query, category]);
 
