@@ -24,7 +24,7 @@
   "rewrites": [
     {
       "source": "/__/:path*",
-      "destination": "https://shaivika-lms-ai.firebaseapp.com/__/:path*"
+      "destination": "https://kaizen-q-events.firebaseapp.com/__/:path*"
     },
     {
       "source": "/(.*)",

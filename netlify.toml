@@ -4,7 +4,7 @@
 
 [[redirects]]
   from = "/__/*"
-  to = "https://shaivika-lms-ai.firebaseapp.com/__/:splat"
+  to = "https://kaizen-q-events.firebaseapp.com/__/:splat"
   status = 200
   force = true
 
